@@ -1,0 +1,146 @@
+# Windows Update Management Script
+# Script to manage Windows updates
+
+param(
+    [switch]$CheckForUpdates,
+    [switch]$InstallUpdates,
+    [switch]$ListUpdates,
+    [switch]$ScheduleUpdateCheck
+)
+
+# Function to check for updates
+function Get-AvailableUpdates {
+    Write-Host "Checking for available updates..." -ForegroundColor Yellow
+    
+    try {
+        # Create a Windows Update session
+        $session = New-Object -ComObject Microsoft.Update.Session
+        $searcher = $session.CreateUpdateSearcher()
+        
+        # Search for updates
+        $results = $searcher.Search("IsAssigned=0 and IsHidden=0 and IsInstalled=0")
+        
+        if ($results.Updates.Count -gt 0) {
+            Write-Host "Found $($results.Updates.Count) available updates:" -ForegroundColor Green
+            Write-Host ""
+            
+            for ($i = 0; $i -lt $results.Updates.Count; $i++) {
+                $update = $results.Updates.Item($i)
+                Write-Host "  [$i] $($update.Title)" -ForegroundColor Cyan
+                Write-Host "      KB: $($update.KBArticleIDs)" -ForegroundColor Gray
+                Write-Host "      Size: $([math]::Round($update.MaxDownloadSize / 1MB, 2)) MB" -ForegroundColor Gray
+                Write-Host ""
+            }
+        } else {
+            Write-Host "No updates available." -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "Error checking for updates: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+# Function to install updates
+function Install-Updates {
+    Write-Host "Installing updates..." -ForegroundColor Yellow
+    
+    try {
+        # Create a Windows Update session
+        $session = New-Object -ComObject Microsoft.Update.Session
+        $searcher = $session.CreateUpdateSearcher()
+        
+        # Search for updates
+        $results = $searcher.Search("IsAssigned=0 and IsHidden=0 and IsInstalled=0")
+        
+        if ($results.Updates.Count -gt 0) {
+            # Create update collection
+            $updatesToDownload = New-Object -ComObject Microsoft.Update.UpdateColl
+            
+            # Add updates to collection
+            foreach ($update in $results.Updates) {
+                $updatesToDownload.Add($update) | Out-Null
+            }
+            
+            # Download updates
+            Write-Host "Downloading updates..." -ForegroundColor Cyan
+            $downloader = $session.CreateUpdateDownloader()
+            $downloader.Updates = $updatesToDownload
+            $downloadResult = $downloader.Download()
+            
+            # Install updates
+            Write-Host "Installing updates..." -ForegroundColor Cyan
+            $updatesToInstall = New-Object -ComObject Microsoft.Update.UpdateColl
+            
+            foreach ($update in $results.Updates) {
+                if ($update.IsDownloaded) {
+                    $updatesToInstall.Add($update) | Out-Null
+                }
+            }
+            
+            $installer = $session.CreateUpdateInstaller()
+            $installer.Updates = $updatesToInstall
+            $installResult = $installer.Install()
+            
+            Write-Host "Updates installed successfully!" -ForegroundColor Green
+            Write-Host "A restart may be required." -ForegroundColor Yellow
+        } else {
+            Write-Host "No updates to install." -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "Error installing updates: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+# Function to schedule automatic update checks
+function Set-ScheduledUpdateCheck {
+    Write-Host "Scheduling automatic update checks..." -ForegroundColor Yellow
+    
+    # Create a scheduled task to check for updates daily
+    $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-WindowStyle Hidden -Command `"& {`$session = New-Object -ComObject Microsoft.Update.Session; `$_searcher = `$$session.CreateUpdateSearcher(); `$_results = `$_searcher.Search('IsAssigned=0 and IsHidden=0 and IsInstalled=0'); if (`$_results.Updates.Count -gt 0) { Write-EventLog -LogName Application -Source PowerShell -EventId 1 -EntryType Information -Message 'Windows updates are available' }}`""
+    
+    $trigger = New-ScheduledTaskTrigger -Daily -At 3am
+    
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    
+    Register-ScheduledTask -TaskName "CheckForWindowsUpdates" -Action $action -Trigger $trigger -Settings $settings -Description "Check for Windows updates daily" -User "SYSTEM" -RunLevel Highest
+    
+    Write-Host "Scheduled task 'CheckForWindowsUpdates' created." -ForegroundColor Green
+}
+
+# Main execution based on parameters
+if ($CheckForUpdates -or $InstallUpdates) {
+    Get-AvailableUpdates
+}
+
+if ($InstallUpdates) {
+    Install-Updates
+}
+
+if ($ListUpdates) {
+    Get-AvailableUpdates
+}
+
+if ($ScheduleUpdateCheck) {
+    Set-ScheduledUpdateCheck
+}
+
+# If no parameters provided, show usage
+if (!$CheckForUpdates -and !$InstallUpdates -and !$ListUpdates -and !$ScheduleUpdateCheck) {
+    Write-Host "Windows Update Management Script" -ForegroundColor Cyan
+    Write-Host "===============================" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "Usage examples:" -ForegroundColor White
+    Write-Host "  .\windows-update.ps1 -CheckForUpdates" -ForegroundColor Gray
+    Write-Host "  .\windows-update.ps1 -InstallUpdates" -ForegroundColor Gray
+    Write-Host "  .\windows-update.ps1 -ListUpdates" -ForegroundColor Gray
+    Write-Host "  .\windows-update.ps1 -ScheduleUpdateCheck" -ForegroundColor Gray
+    Write-Host ""
+    Write-Host "Parameters:" -ForegroundColor White
+    Write-Host "  -CheckForUpdates    : Checks for available updates" -ForegroundColor Gray
+    Write-Host "  -InstallUpdates     : Installs available updates" -ForegroundColor Gray
+    Write-Host "  -ListUpdates        : Lists available updates" -ForegroundColor Gray
+    Write-Host "  -ScheduleUpdateCheck : Schedules daily update checks" -ForegroundColor Gray
+}
+
+Write-Host ""
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

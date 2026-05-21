@@ -1,0 +1,139 @@
+# Driver Management Script
+# Script to manage Windows drivers
+
+param(
+    [switch]$ListDrivers,
+    [switch]$ExportDrivers,
+    [switch]$ImportDrivers,
+    [string]$ExportPath = "$env:USERPROFILE\DriverBackup",
+    [string]$ImportPath
+)
+
+# Function to list installed drivers
+function Get-InstalledDrivers {
+    Write-Host "Listing installed drivers..." -ForegroundColor Yellow
+    
+    $drivers = Get-WmiObject Win32_PnPSignedDriver | Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer | Sort-Object DeviceName
+    
+    $drivers | Format-Table -AutoSize
+    
+    Write-Host "Total drivers found: $($drivers.Count)" -ForegroundColor Green
+}
+
+# Function to export drivers
+function Export-Drivers {
+    param([string]$Path)
+    
+    Write-Host "Exporting drivers to: $Path" -ForegroundColor Yellow
+    
+    # Create export directory if it doesn't exist
+    if (!(Test-Path $Path)) {
+        New-Item -ItemType Directory -Path $Path -Force
+    }
+    
+    # Export all drivers
+    pnputil.exe /export-driver * "$Path\"
+    
+    Write-Host "Drivers exported to: $Path" -ForegroundColor Green
+}
+
+# Function to import drivers
+function Import-Drivers {
+    param([string]$Path)
+    
+    Write-Host "Importing drivers from: $Path" -ForegroundColor Yellow
+    
+    if (Test-Path $Path) {
+        # Find all .inf files in the directory and subdirectories
+        $infFiles = Get-ChildItem -Path $Path -Recurse -Filter "*.inf"
+        
+        foreach ($infFile in $infFiles) {
+            Write-Host "Installing driver: $($infFile.FullName)" -ForegroundColor Cyan
+            pnputil.exe /add-driver "$($infFile.FullName)" /install
+        }
+        
+        Write-Host "Driver import completed." -ForegroundColor Green
+    } else {
+        Write-Host "Import path does not exist: $Path" -ForegroundColor Red
+    }
+}
+
+# Function to open driver management tools
+function Show-DriverManagementTools {
+    Write-Host "Available Driver Management Tools:" -ForegroundColor Cyan
+    Write-Host "===================================" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "1. Device Manager (Built-in Windows tool)" -ForegroundColor Green
+    Write-Host "2. Driver Booster (Third-party tool)" -ForegroundColor Green
+    Write-Host "3. Snappy Driver Installer (Third-party tool)" -ForegroundColor Green
+    Write-Host "4. Windows Update (For driver updates)" -ForegroundColor Green
+    Write-Host ""
+    
+    $choice = Read-Host "Select an option (1-4) or press Enter to exit"
+    
+    switch ($choice) {
+        '1' { Start-Process devmgmt.msc }
+        '2' { 
+            # Check if Driver Booster is installed, if not suggest installation
+            $driverBoosterPath = "${env:ProgramFiles(x86)}\IObit\Driver Booster\DriverBooster.exe"
+            if (Test-Path $driverBoosterPath) {
+                Start-Process $driverBoosterPath
+            } else {
+                Write-Host "Driver Booster not found. You can download it from https://www.iobit.com/en/driverbooster.php" -ForegroundColor Yellow
+            }
+        }
+        '3' { 
+            # Check if Snappy Driver Installer is installed, if not suggest installation
+            $snappyPath = "${env:ProgramFiles}\Snappy Driver Installer\SDI.exe"
+            if (Test-Path $snappyPath) {
+                Start-Process $snappyPath
+            } else {
+                Write-Host "Snappy Driver Installer not found. You can download it from https://www.snappy-driver-installer.org/" -ForegroundColor Yellow
+            }
+        }
+        '4' { Start-Process ms-settings:windowsupdate }
+        default { Write-Host "Exiting driver management tools." -ForegroundColor Yellow }
+    }
+}
+
+# Main execution based on parameters
+if ($ListDrivers) {
+    Get-InstalledDrivers
+}
+
+if ($ExportDrivers) {
+    Export-Drivers -Path $ExportPath
+}
+
+if ($ImportDrivers) {
+    if ($ImportPath) {
+        Import-Drivers -Path $ImportPath
+    } else {
+        Write-Host "Import path not specified. Use -ImportPath parameter." -ForegroundColor Red
+    }
+}
+
+# If no parameters provided, show menu
+if (!$ListDrivers -and !$ExportDrivers -and !$ImportDrivers) {
+    Write-Host "Driver Management Script" -ForegroundColor Cyan
+    Write-Host "========================" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "Usage examples:" -ForegroundColor White
+    Write-Host "  .\driver-management.ps1 -ListDrivers" -ForegroundColor Gray
+    Write-Host "  .\driver-management.ps1 -ExportDrivers -ExportPath `"C:\DriverBackup`"" -ForegroundColor Gray
+    Write-Host "  .\driver-management.ps1 -ImportDrivers -ImportPath `"C:\DriverBackup`"" -ForegroundColor Gray
+    Write-Host ""
+    Write-Host "Parameters:" -ForegroundColor White
+    Write-Host "  -ListDrivers    : Lists all installed drivers" -ForegroundColor Gray
+    Write-Host "  -ExportDrivers  : Exports all drivers to specified path" -ForegroundColor Gray
+    Write-Host "  -ImportDrivers  : Imports drivers from specified path" -ForegroundColor Gray
+    Write-Host "  -ExportPath     : Path to export drivers (default: `$env:USERPROFILE\DriverBackup)" -ForegroundColor Gray
+    Write-Host "  -ImportPath     : Path to import drivers from" -ForegroundColor Gray
+    Write-Host ""
+    
+    Show-DriverManagementTools
+}
+
+Write-Host ""
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

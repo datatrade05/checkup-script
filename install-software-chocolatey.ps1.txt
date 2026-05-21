@@ -1,0 +1,65 @@
+# Allow TLS 1.2 and install Chocolatey
+Set-ExecutionPolicy Bypass -Scope Process -Force
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+
+# Upgrade Chocolatey
+choco upgrade chocolatey -y
+
+# Enable global confirmation
+choco feature enable -n allowGlobalConfirmation
+
+# Install packages with retries and fallback
+$packages = @(
+    # Utilities
+    "7zip",
+    "adobereader",
+    "vlc",
+	"notepadplusplus",
+	"anydesk",
+    # Browser
+    "googlechrome"
+)
+
+foreach ($pkg in $packages) {
+    try {
+        Write-Host "Installing $pkg..."
+        choco install $pkg -y --ignore-checksums
+    } catch {
+        Write-Warning "$pkg failed. Retrying with --force..."
+        choco install $pkg -y --ignore-checksums --force
+    }
+}
+
+Write-Host "Cleaning Chocolatey cache and temp files..."
+
+# Remove cached package downloads (choco cache remove is the correct command)
+choco cache remove 2>$null
+
+# Remove Chocolatey cache folders directly (covers all known locations)
+$chocoCachePaths = @(
+    "$env:ChocolateyInstall\.cache",
+    "C:\ProgramData\chocolatey\.cache",
+    "$env:TEMP\chocolatey",
+    "C:\Windows\Temp\chocolatey"
+)
+
+foreach ($path in $chocoCachePaths) {
+    if (Test-Path $path) {
+        Write-Host "Removing Chocolatey cache: $path"
+        Remove-Item -Path "$path\*" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host "Cleaning generic temp directories..."
+
+$genericTempPaths = @(
+    $env:TEMP,
+    "C:\Windows\Temp"
+)
+
+foreach ($path in $genericTempPaths) {
+    if (Test-Path $path) {
+        Remove-Item -Path "$path\*" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

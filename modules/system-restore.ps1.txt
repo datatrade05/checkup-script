@@ -1,0 +1,65 @@
+# System Restore Point Management Script
+# Script to create, list, and manage system restore points
+
+param(
+    [switch]$CreateRestorePoint,
+    [switch]$ListRestorePoints,
+    [string]$Description = "Manual Restore Point"
+)
+
+# Function to create a system restore point
+function New-SystemRestorePoint {
+    param([string]$Description)
+    
+    Write-Host "Creating system restore point: $Description" -ForegroundColor Yellow
+    
+    # Enable system protection for system drive if not already enabled
+    Enable-ComputerRestore -Drive "$env:SystemDrive\"
+    
+    # Create the restore point
+    Checkpoint-Computer -Description $Description -RestorePointType "MODIFY_SETTINGS"
+    
+    Write-Host "System restore point created successfully!" -ForegroundColor Green
+}
+
+# Function to list existing restore points
+function Get-SystemRestorePoints {
+    Write-Host "Listing existing system restore points..." -ForegroundColor Yellow
+    
+    $restorePoints = Get-ComputerRestorePoint
+    
+    if ($restorePoints) {
+        $restorePoints | Select-Object SequenceNumber, CreationTime, Description, RestorePointType | Format-Table -AutoSize
+    } else {
+        Write-Host "No restore points found." -ForegroundColor Red
+    }
+}
+
+# Main execution based on parameters
+if ($CreateRestorePoint) {
+    New-SystemRestorePoint -Description $Description
+}
+
+if ($ListRestorePoints) {
+    Get-SystemRestorePoints
+}
+
+# If no parameters provided, show usage
+if (!$CreateRestorePoint -and !$ListRestorePoints) {
+    Write-Host "System Restore Point Management Script" -ForegroundColor Cyan
+    Write-Host "======================================" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "Usage examples:" -ForegroundColor White
+    Write-Host "  .\system-restore.ps1 -CreateRestorePoint -Description `"Before major updates`"" -ForegroundColor Gray
+    Write-Host "  .\system-restore.ps1 -ListRestorePoints" -ForegroundColor Gray
+    Write-Host "  .\system-restore.ps1 -CreateRestorePoint -Description `"After installing software`"" -ForegroundColor Gray
+    Write-Host ""
+    Write-Host "Parameters:" -ForegroundColor White
+    Write-Host "  -CreateRestorePoint : Creates a new system restore point" -ForegroundColor Gray
+    Write-Host "  -ListRestorePoints  : Lists all existing restore points" -ForegroundColor Gray
+    Write-Host "  -Description        : Description for the restore point (default: `"Manual Restore Point`")" -ForegroundColor Gray
+}
+
+Write-Host ""
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

@@ -1,0 +1,84 @@
+# Chocolatey Package Installation Script
+# This script installs a comprehensive set of commonly used software packages
+
+# Ensure Chocolatey is installed
+if (!(Get-Command choco -ErrorAction SilentlyContinue)) {
+    Write-Host "Chocolatey is not installed. Installing now..." -ForegroundColor Yellow
+    
+    # Install Chocolatey
+    Set-ExecutionPolicy Bypass -Scope Process -Force
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+    Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+    
+    # Refresh environment variables
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+}
+
+Write-Host "Starting software installation..." -ForegroundColor Green
+
+# Define packages to install
+$packages = @(
+    # Essential utilities
+    "7zip",
+    "winrar",
+    "everything",
+    "treesizefree",
+    "ccleaner",
+    "malwarebytes",
+    "adwcleaner",
+    
+    # Browsers
+    "googlechrome",
+    "firefox",
+    "brave",
+    
+    # Media
+    "vlc",
+    "audacity",
+    "shotcut",
+    "gimp",
+    "paint.net",
+    
+    # Office and productivity
+    "libreoffice-fresh",
+    "sumatrapdf",
+    "notepadplusplus",
+    "vscode",
+    "powertoys",
+    
+    # Development tools (optional, uncomment if needed)
+    # "git",
+    # "nodejs",
+    # "python",
+    # "docker-desktop",
+    
+    # Communication
+    "discord",
+    "skype",
+    "slack",
+    
+    # Gaming
+    "steam-client",
+    "epicgameslauncher",
+    "origin",
+    
+    # Security
+    "bitwarden",
+    "tor-browser"
+)
+
+# Install packages
+foreach ($package in $packages) {
+    Write-Host "Installing $package..." -ForegroundColor Cyan
+    choco install $package -y --no-progress
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "  ✓ $package installed successfully" -ForegroundColor Green
+    } else {
+        Write-Host "  ✗ Failed to install $package" -ForegroundColor Red
+    }
+}
+
+Write-Host ""
+Write-Host "Chocolatey package installation completed!" -ForegroundColor Green
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

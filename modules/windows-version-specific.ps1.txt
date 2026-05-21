@@ -1,0 +1,123 @@
+# Windows 10/11 Specific Optimizations
+# Additional tweaks and optimizations for Windows 10 and 11
+
+param(
+    [switch]$Win10Tweaks,
+    [switch]$Win11Tweaks,
+    [switch]$AllTweaks
+)
+
+# Detect Windows version
+$winVersion = [System.Environment]::OSVersion.Version
+$isWin10 = ($winVersion.Major -eq 10) -and ($winVersion.Build -lt 22000)
+$isWin11 = ($winVersion.Major -eq 10) -and ($winVersion.Build -ge 22000)
+
+Write-Host "Detected Windows Version: " -NoNewline
+if ($isWin10) {
+    Write-Host "Windows 10" -ForegroundColor Cyan
+} elseif ($isWin11) {
+    Write-Host "Windows 11" -ForegroundColor Cyan
+} else {
+    Write-Host "Unknown" -ForegroundColor Yellow
+}
+
+# Windows 10 specific tweaks
+function Apply-Win10Tweaks {
+    Write-Host "Applying Windows 10 specific optimizations..." -ForegroundColor Yellow
+    
+    # Disable Action Center
+    If (!(Test-Path "HKCU:\Software\Policies\Microsoft\Windows\Explorer")) {
+        New-Item -Path "HKCU:\Software\Policies\Microsoft\Windows\Explorer" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Policies\Microsoft\Windows\Explorer" -Name "DisableNotificationCenter" -Type DWord -Value 1
+    
+    # Disable offering of Media Player
+    If (!(Test-Path "HKCU:\Software\Policies\Microsoft\WindowsMediaPlayer")) {
+        New-Item -Path "HKCU:\Software\Policies\Microsoft\WindowsMediaPlayer" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Policies\Microsoft\WindowsMediaPlayer" -Name "DisableMusicStartPage" -Type DWord -Value 1
+    
+    # Disable Windows Error Reporting for Win10
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" -Name "Disabled" -Value 1
+    
+    # Disable Game Bar
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR")) {
+        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Name "AppCaptureEnabled" -Value 0
+    Set-ItemProperty -Path "HKCU:\System\GameConfigStore" -Name "GameDVR_Enabled" -Value 0
+    
+    # Disable Xbox Game Broadcasting
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR" -Name "AllowGameDVR" -Value 0
+    
+    # Disable Windows Consumer Features (Ads in Store, etc.)
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent")) {
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Force
+    }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableWindowsConsumerFeatures" -Value 1
+    
+    Write-Host "Windows 10 specific optimizations applied." -ForegroundColor Green
+}
+
+# Windows 11 specific tweaks
+function Apply-Win11Tweaks {
+    Write-Host "Applying Windows 11 specific optimizations..." -ForegroundColor Yellow
+    
+    # Disable Snap Assist
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")) {
+        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "EnableSnapAssist" -Value 0
+    
+    # Disable News and Interests
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds")) {
+        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds" -Name "ShellFeedsTaskbarViewMode" -Value 2
+    
+    # Disable Widgets
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarDa" -Value 0
+    
+    # Disable Chat
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarMn" -Value 0
+    
+    # Disable Copilot
+    If (!(Test-Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot")) {
+        New-Item -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Value 1
+    
+    # Revert to classic right-click context menu (optional)
+    # Uncomment the next line if you want to force classic context menu
+    # Remove-ItemProperty -Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" -Name "(Default)" -Force
+    
+    # Disable Bing Chat in Start Menu
+    Set-ItemProperty -Path "HKCU:\Software\Policies\Microsoft\Windows\Explorer" -Name "DisableSearchBoxSuggestions" -Value 1
+    
+    # Change default file explorer view to This PC
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -Value 1
+    
+    Write-Host "Windows 11 specific optimizations applied." -ForegroundColor Green
+}
+
+# Main execution
+if ($AllTweaks -or $Win10Tweaks) {
+    if ($isWin10) {
+        Apply-Win10Tweaks
+    } else {
+        Write-Host "Windows 10 tweaks are not applicable to this version." -ForegroundColor Yellow
+    }
+}
+
+if ($AllTweaks -or $Win11Tweaks) {
+    if ($isWin11) {
+        Apply-Win11Tweaks
+    } else {
+        Write-Host "Windows 11 tweaks are not applicable to this version." -ForegroundColor Yellow
+    }
+}
+
+Write-Host ""
+Write-Host "Windows version-specific optimizations completed!" -ForegroundColor Green
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

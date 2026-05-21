@@ -1,0 +1,1297 @@
+# DataTrade Machine Prep Script
+# Comprehensive Windows machine preparation with interactive menu
+# Includes debloat, system setup, software install, and preset profiles
+
+#Requires -RunAsAdministrator
+
+# Auto-create runtime folders and initialize session log
+$null = New-Item -Path "$PSScriptRoot\logs" -ItemType Directory -Force
+$null = New-Item -Path "$PSScriptRoot\reg-backup" -ItemType Directory -Force
+$script:LogFile = Join-Path $PSScriptRoot "logs\prep-$(Get-Date -Format 'yyyy-MM-dd-HHmm').log"
+
+# ============================================================================
+# HELPER FUNCTIONS
+# ============================================================================
+
+function Show-Banner {
+    Clear-Host
+    Write-Host ""
+    Write-Host "  ╔═══════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
+    Write-Host "  ║          DATATRADE MACHINE PREP SCRIPT                        ║" -ForegroundColor Cyan
+    Write-Host "  ║          Windows Setup & Optimization Tool                    ║" -ForegroundColor Cyan
+    Write-Host "  ╚═══════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
+    Write-Host ""
+}
+
+function Show-MainMenu {
+    Show-Banner
+    Write-Host "  [1] System & Updates" -ForegroundColor Yellow
+    Write-Host "  [2] Software Install" -ForegroundColor Yellow
+    Write-Host "  [3] Debloat" -ForegroundColor Yellow
+    Write-Host "  [4] Finalize & Presets" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  [0] Exit" -ForegroundColor Red
+    Write-Host ""
+    Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+}
+
+function Pause-Script {
+    Write-Host ""
+    Write-Host "Press any key to continue..." -ForegroundColor Gray
+    $null = $host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+}
+
+function Confirm-Action {
+    param([string]$Message)
+    Write-Host "$Message (Y/N): " -NoNewline -ForegroundColor Yellow
+    $response = Read-Host
+    return ($response -eq 'Y' -or $response -eq 'y')
+}
+
+function Write-Log {
+    param([string]$Message, [string]$Level = "INFO")
+    $entry = "[$(Get-Date -Format 'HH:mm:ss')] [$Level] $Message"
+    Add-Content -Path $script:LogFile -Value $entry -ErrorAction SilentlyContinue
+}
+
+function Backup-Registry {
+    $stamp = Get-Date -Format "yyyy-MM-dd-HHmm"
+    $backupDir = Join-Path $PSScriptRoot "reg-backup\$stamp"
+    $null = New-Item -Path $backupDir -ItemType Directory -Force
+    reg export "HKCU\Software\Microsoft\Windows\CurrentVersion" "$backupDir\HKCU-CurrentVersion.reg" /y 2>$null
+    reg export "HKLM\SOFTWARE\Policies\Microsoft\Windows" "$backupDir\HKLM-Policies.reg" /y 2>$null
+    Write-Host "  Registry backed up to: reg-backup\$stamp" -ForegroundColor Gray
+    Write-Log "Registry backed up to reg-backup\$stamp"
+}
+
+# ============================================================================
+# SECTION 1: SYSTEM & UPDATES
+# ============================================================================
+
+function Show-SystemMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  SECTION 1: SYSTEM & UPDATES" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  [1] Open Windows Update" -ForegroundColor White
+        Write-Host "  [2] Open Device Manager" -ForegroundColor White
+        Write-Host "  [3] Open Driver Install Software (SDI)" -ForegroundColor White
+        Write-Host "  [4] Run Windows/Office Activation (MAS)" -ForegroundColor White
+        Write-Host "  [5] Network Configuration (DNS, IPv4)" -ForegroundColor White
+        Write-Host "  [6] Hibernation & Power Settings" -ForegroundColor White
+        Write-Host "  [7] System-Wide UI Tweaks" -ForegroundColor White
+        Write-Host "  [8] Create System Restore Point" -ForegroundColor White
+        Write-Host "  [9] Set Computer Name" -ForegroundColor White
+        Write-Host "  [A] Set Time Zone" -ForegroundColor White
+        Write-Host "  [B] Enable/Disable Remote Desktop" -ForegroundColor White
+        Write-Host "  [C] Open Windows Security (Defender)" -ForegroundColor White
+        Write-Host "  [D] Open Startup Programs" -ForegroundColor White
+        Write-Host "  [E] Open Task Scheduler" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back to Main Menu" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+
+        switch ($choice.ToUpper()) {
+            "1" { Open-WindowsUpdate }
+            "2" { Open-DeviceManager }
+            "3" { Open-DriverInstaller }
+            "4" { Run-ActivationScript }
+            "5" { Show-NetworkMenu }
+            "6" { Show-PowerMenu }
+            "7" { Apply-UITweaks }
+            "8" { Create-RestorePoint }
+            "9" { Set-ComputerNamePrompt }
+            "A" { Set-TimeZonePrompt }
+            "B" { Toggle-RemoteDesktop }
+            "C" { Start-Process "windowsdefender:"; Pause-Script }
+            "D" { Start-Process taskmgr.exe -ArgumentList "/0 /startup"; Pause-Script }
+            "E" { Start-Process taskschd.msc; Pause-Script }
+            "0" { return }
+            default { Write-Host "Invalid option. Try again." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Open-WindowsUpdate {
+    Write-Host "Opening Windows Update..." -ForegroundColor Cyan
+    Start-Process "ms-settings:windowsupdate"
+    Pause-Script
+}
+
+function Open-DeviceManager {
+    Write-Host "Opening Device Manager..." -ForegroundColor Cyan
+    Start-Process devmgmt.msc
+    Pause-Script
+}
+
+function Open-DriverInstaller {
+    Write-Host "Opening Snappy Driver Installer download page..." -ForegroundColor Cyan
+    Write-Host "Download SDI from: https://sdi-tool.org/" -ForegroundColor Yellow
+    Start-Process "https://sdi-tool.org/"
+    Pause-Script
+}
+
+function Run-ActivationScript {
+    Write-Host "Running Microsoft Activation Scripts (MAS)..." -ForegroundColor Cyan
+    Write-Host "This will download and run the official MAS script." -ForegroundColor Yellow
+    Write-Host ""
+    if (Confirm-Action "Do you want to proceed?") {
+        try {
+            irm https://get.activated.win | iex
+        } catch {
+            Write-Host "Error running activation script: $_" -ForegroundColor Red
+        }
+    }
+    Pause-Script
+}
+
+function Show-NetworkMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  NETWORK CONFIGURATION" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  DNS Settings:" -ForegroundColor Yellow
+        Write-Host "    [1] Open Network Settings" -ForegroundColor White
+        Write-Host "    [2] Set DNS to Cloudflare (1.1.1.1)" -ForegroundColor White
+        Write-Host "    [3] Set DNS to Google (8.8.8.8)" -ForegroundColor White
+        Write-Host "    [4] Set DNS to Quad9 (9.9.9.9)" -ForegroundColor White
+        Write-Host "    [5] Reset DNS to Automatic (DHCP)" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  IPv4/IPv6 Settings:" -ForegroundColor Yellow
+        Write-Host "    [6] Disable Teredo (IPv6 tunneling)" -ForegroundColor White
+        Write-Host "    [7] Disable IPv6 / Enforce IPv4" -ForegroundColor White
+        Write-Host "    [8] Re-enable IPv6" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  Diagnostics:" -ForegroundColor Yellow
+        Write-Host "    [9] Show Current Network Config" -ForegroundColor White
+        Write-Host "    [A] Flush DNS Cache" -ForegroundColor White
+        Write-Host "    [B] Reset Network Stack" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+
+        switch ($choice.ToUpper()) {
+            "1" { Start-Process "ms-settings:network"; Pause-Script }
+            "2" { Set-DNSServers "1.1.1.1" "1.0.0.1" }
+            "3" { Set-DNSServers "8.8.8.8" "8.8.4.4" }
+            "4" { Set-DNSServers "9.9.9.9" "149.112.112.112" }
+            "5" { Reset-DNS }
+            "6" { Disable-Teredo }
+            "7" { Disable-IPv6 }
+            "8" { Enable-IPv6 }
+            "9" { Show-NetworkConfig }
+            "A" { Flush-DNS }
+            "B" { Reset-NetworkStack }
+            "0" { return }
+            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Set-DNSServers {
+    param([string]$Primary, [string]$Secondary)
+    Write-Host "Setting DNS to $Primary / $Secondary..." -ForegroundColor Cyan
+    $adapters = Get-NetAdapter | Where-Object { $_.Status -eq "Up" }
+    foreach ($adapter in $adapters) {
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses @($Primary, $Secondary)
+        Write-Host "  Set DNS on: $($adapter.Name)" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Reset-DNS {
+    Write-Host "Resetting DNS to automatic (DHCP)..." -ForegroundColor Cyan
+    $adapters = Get-NetAdapter | Where-Object { $_.Status -eq "Up" }
+    foreach ($adapter in $adapters) {
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ResetServerAddresses
+        Write-Host "  Reset DNS on: $($adapter.Name)" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Show-NetworkConfig {
+    Write-Host "Current Network Configuration:" -ForegroundColor Cyan
+    Write-Host ""
+    Get-NetIPConfiguration | Format-List InterfaceAlias, IPv4Address, IPv4DefaultGateway, DNSServer
+    Pause-Script
+}
+
+function Flush-DNS {
+    Write-Host "Flushing DNS cache..." -ForegroundColor Cyan
+    Clear-DnsClientCache
+    Write-Host "DNS cache flushed." -ForegroundColor Green
+    Pause-Script
+}
+
+function Reset-NetworkStack {
+    Write-Host "Resetting network stack..." -ForegroundColor Cyan
+    Write-Host "This will reset Winsock, IP stack, and firewall rules." -ForegroundColor Yellow
+    if (Confirm-Action "Continue?") {
+        netsh winsock reset
+        netsh int ip reset
+        netsh advfirewall reset
+        Write-Host "Network stack reset. A reboot is recommended." -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Disable-Teredo {
+    Write-Host "Disabling Teredo (IPv6 tunneling)..." -ForegroundColor Cyan
+    netsh interface teredo set state disabled
+    # Also disable via registry
+    If (!(Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters")) {
+        New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" -Force | Out-Null
+    }
+    Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" -Name "DisabledComponents" -Type DWord -Value 1
+    Write-Host "Teredo disabled." -ForegroundColor Green
+    Pause-Script
+}
+
+function Disable-IPv6 {
+    Write-Host "Disabling IPv6 and enforcing IPv4..." -ForegroundColor Cyan
+    Write-Host "This disables IPv6 on all adapters and prefers IPv4." -ForegroundColor Yellow
+    if (Confirm-Action "Continue?") {
+        # Disable Teredo
+        netsh interface teredo set state disabled
+        # Disable 6to4
+        netsh interface 6to4 set state disabled
+        # Disable ISATAP
+        netsh interface isatap set state disabled
+
+        # Disable IPv6 on all adapters via registry (0xFF = disable all IPv6 components)
+        If (!(Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters")) {
+            New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" -Force | Out-Null
+        }
+        Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" -Name "DisabledComponents" -Type DWord -Value 0xFF
+
+        # Disable IPv6 on each adapter
+        $adapters = Get-NetAdapter | Where-Object { $_.Status -eq "Up" }
+        foreach ($adapter in $adapters) {
+            Disable-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+            Write-Host "  Disabled IPv6 on: $($adapter.Name)" -ForegroundColor Green
+        }
+
+        Write-Host "IPv6 disabled. IPv4 enforced. A reboot is recommended." -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Enable-IPv6 {
+    Write-Host "Re-enabling IPv6..." -ForegroundColor Cyan
+    if (Confirm-Action "Continue?") {
+        # Enable Teredo
+        netsh interface teredo set state default
+        # Enable 6to4
+        netsh interface 6to4 set state default
+        # Enable ISATAP
+        netsh interface isatap set state default
+
+        # Re-enable IPv6 via registry (0 = enable all)
+        Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" -Name "DisabledComponents" -Type DWord -Value 0 -ErrorAction SilentlyContinue
+
+        # Enable IPv6 on each adapter
+        $adapters = Get-NetAdapter | Where-Object { $_.Status -eq "Up" }
+        foreach ($adapter in $adapters) {
+            Enable-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+            Write-Host "  Enabled IPv6 on: $($adapter.Name)" -ForegroundColor Green
+        }
+
+        Write-Host "IPv6 re-enabled. A reboot is recommended." -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Show-PowerMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  HIBERNATION & POWER SETTINGS" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  [1] Disable Hibernation (Desktop Mode)" -ForegroundColor White
+        Write-Host "  [2] Enable Hibernation (Laptop Mode)" -ForegroundColor White
+        Write-Host "  [3] Set Power Plan: High Performance" -ForegroundColor White
+        Write-Host "  [4] Set Power Plan: Balanced" -ForegroundColor White
+        Write-Host "  [5] Set Power Plan: Power Saver" -ForegroundColor White
+        Write-Host "  [6] Open Power Options" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+
+        switch ($choice) {
+            "1" { Disable-Hibernation }
+            "2" { Enable-Hibernation }
+            "3" { Set-PowerPlan "High Performance" }
+            "4" { Set-PowerPlan "Balanced" }
+            "5" { Set-PowerPlan "Power Saver" }
+            "6" { Start-Process powercfg.cpl; Pause-Script }
+            "0" { return }
+            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Disable-Hibernation {
+    Write-Host "Disabling hibernation..." -ForegroundColor Cyan
+    powercfg /hibernate off
+    Write-Host "Hibernation disabled. Disk space freed." -ForegroundColor Green
+    Pause-Script
+}
+
+function Enable-Hibernation {
+    Write-Host "Enabling hibernation..." -ForegroundColor Cyan
+    powercfg /hibernate on
+    Write-Host "Hibernation enabled." -ForegroundColor Green
+    Pause-Script
+}
+
+function Set-PowerPlan {
+    param([string]$PlanName)
+    Write-Host "Setting power plan to: $PlanName..." -ForegroundColor Cyan
+
+    $plans = @{
+        "High Performance" = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+        "Balanced" = "381b4222-f694-41f0-9685-ff5bb260df2e"
+        "Power Saver" = "a1841308-3541-4fab-bc81-f71556f20b4a"
+    }
+
+    $guid = $plans[$PlanName]
+    if ($guid) {
+        powercfg /setactive $guid
+        Write-Host "Power plan set to: $PlanName" -ForegroundColor Green
+    } else {
+        Write-Host "Power plan not found." -ForegroundColor Red
+    }
+    Pause-Script
+}
+
+function Apply-UITweaks {
+    Write-Host "Applying system-wide UI tweaks..." -ForegroundColor Cyan
+
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarAnimations" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Control Panel\Desktop\WindowMetrics" -Name "MinAnimate" -Type String -Value "0" -ErrorAction SilentlyContinue
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" -Name "EnableTransparency" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "HideFileExt" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Hidden" -Type DWord -Value 1
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer" -Name "ShowRecent" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer" -Name "ShowFrequent" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" -Name "DisableStartupSound" -Type DWord -Value 1 -ErrorAction SilentlyContinue
+
+    Write-Host "UI tweaks applied." -ForegroundColor Green
+    Pause-Script
+}
+
+function Create-RestorePoint {
+    Write-Host "Creating system restore point..." -ForegroundColor Cyan
+    Enable-ComputerRestore -Drive "C:\" -ErrorAction SilentlyContinue
+    # Bypass Windows 24h cooldown so multiple restore points can be created per day
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "SystemRestorePointCreationFrequency" -Type DWord -Value 0 -ErrorAction SilentlyContinue
+    $description = "DataTrade Machine Prep - $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+    try {
+        Checkpoint-Computer -Description $description -RestorePointType "MODIFY_SETTINGS"
+        Write-Host "Restore point created: $description" -ForegroundColor Green
+        Write-Log "Restore point created: $description"
+    } catch {
+        Write-Host "Error creating restore point: $_" -ForegroundColor Red
+        Write-Log "Restore point FAILED: $_" "WARN"
+    } finally {
+        Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore" -Name "SystemRestorePointCreationFrequency" -Type DWord -Value 1440 -ErrorAction SilentlyContinue
+    }
+    Pause-Script
+}
+
+function Set-ComputerNamePrompt {
+    Write-Host "Current computer name: $env:COMPUTERNAME" -ForegroundColor Cyan
+    Write-Host "Enter new computer name (or press Enter to cancel): " -NoNewline -ForegroundColor Yellow
+    $newName = Read-Host
+    if ($newName -and $newName -ne $env:COMPUTERNAME) {
+        try {
+            Rename-Computer -NewName $newName -Force
+            Write-Host "Computer renamed to: $newName. Reboot required." -ForegroundColor Green
+        } catch {
+            Write-Host "Error renaming computer: $_" -ForegroundColor Red
+        }
+    }
+    Pause-Script
+}
+
+function Set-TimeZonePrompt {
+    Write-Host "Current time zone: $(Get-TimeZone | Select-Object -ExpandProperty DisplayName)" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "  [1] Pacific Standard Time" -ForegroundColor White
+    Write-Host "  [2] Mountain Standard Time" -ForegroundColor White
+    Write-Host "  [3] Central Standard Time" -ForegroundColor White
+    Write-Host "  [4] Eastern Standard Time" -ForegroundColor White
+    Write-Host "  [5] GMT Standard Time (UK)" -ForegroundColor White
+    Write-Host "  [6] Central European Standard Time" -ForegroundColor White
+    Write-Host "  [7] W. Europe Standard Time (Portugal)" -ForegroundColor White
+    Write-Host "  [8] Open Windows Time Settings" -ForegroundColor White
+    Write-Host ""
+    Write-Host "  Select (or 0 to cancel): " -NoNewline -ForegroundColor Green
+
+    $choice = Read-Host
+    $tzMap = @{
+        "1" = "Pacific Standard Time"; "2" = "Mountain Standard Time"; "3" = "Central Standard Time"
+        "4" = "Eastern Standard Time"; "5" = "GMT Standard Time"; "6" = "Central European Standard Time"
+        "7" = "W. Europe Standard Time"
+    }
+
+    if ($choice -eq "8") { Start-Process "ms-settings:dateandtime" }
+    elseif ($tzMap.ContainsKey($choice)) {
+        Set-TimeZone -Id $tzMap[$choice]
+        Write-Host "Time zone set to: $($tzMap[$choice])" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Toggle-RemoteDesktop {
+    $rdpEnabled = (Get-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections").fDenyTSConnections -eq 0
+    Write-Host "Remote Desktop is currently: $(if ($rdpEnabled) { 'ENABLED' } else { 'DISABLED' })" -ForegroundColor Cyan
+    Write-Host "  [1] Enable  [2] Disable  [0] Cancel" -ForegroundColor White
+    $choice = Read-Host "  Select"
+    switch ($choice) {
+        "1" {
+            Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+            Enable-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue
+            Write-Host "Remote Desktop enabled." -ForegroundColor Green
+        }
+        "2" {
+            Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 1
+            Disable-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue
+            Write-Host "Remote Desktop disabled." -ForegroundColor Green
+        }
+    }
+    Pause-Script
+}
+
+# ============================================================================
+# SECTION 2: SOFTWARE INSTALL
+# ============================================================================
+
+function Show-SoftwareMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  SECTION 2: SOFTWARE INSTALL" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  Office Installation:" -ForegroundColor Yellow
+        Write-Host "    [1] Install Office 2024 - Complete" -ForegroundColor White
+        Write-Host "    [2] Install Office 2024 - Basic (Word, Excel, PP)" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  Software Packages:" -ForegroundColor Yellow
+        Write-Host "    [3] Run Chocolatey Software Install" -ForegroundColor White
+        Write-Host "    [4] Open Chris Titus WinUtil" -ForegroundColor White
+        Write-Host "    [5] Install Common Software (winget)" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back to Main Menu" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+        switch ($choice) {
+            "1" { Install-OfficeComplete }
+            "2" { Install-OfficeBasic }
+            "3" { Run-ChocolateyInstall }
+            "4" { Open-CTTWinUtil }
+            "5" { Show-WingetInstallMenu }
+            "0" { return }
+            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Install-OfficeComplete {
+    $scriptPath = Join-Path $PSScriptRoot ".office-2024\install-ms-office-a-complete.ps1"
+    if (Test-Path $scriptPath) {
+        Write-Host "Installing Office 2024 - Complete Suite..." -ForegroundColor Cyan
+        if (Confirm-Action "Proceed?") { & $scriptPath }
+    } else {
+        Write-Host "Script not found: $scriptPath" -ForegroundColor Red
+    }
+    Pause-Script
+}
+
+function Install-OfficeBasic {
+    $scriptPath = Join-Path $PSScriptRoot ".office-2024\install-ms-office-z-basic.ps1"
+    if (Test-Path $scriptPath) {
+        Write-Host "Installing Office 2024 - Basic (Word, Excel, PowerPoint)..." -ForegroundColor Cyan
+        if (Confirm-Action "Proceed?") { & $scriptPath }
+    } else {
+        Write-Host "Script not found: $scriptPath" -ForegroundColor Red
+    }
+    Pause-Script
+}
+
+function Run-ChocolateyInstall {
+    $scriptPath = Join-Path $PSScriptRoot "install-software-chocolatey.ps1"
+    if (Test-Path $scriptPath) {
+        Write-Host "Running Chocolatey Software Install..." -ForegroundColor Cyan
+        Write-Host "Installs: 7-Zip, Adobe Reader, VLC, Notepad++, AnyDesk, Chrome" -ForegroundColor Yellow
+        if (Confirm-Action "Proceed?") { & $scriptPath }
+    } else {
+        Write-Host "Script not found: $scriptPath" -ForegroundColor Red
+    }
+    Pause-Script
+}
+
+function Open-CTTWinUtil {
+    Write-Host "Opening Chris Titus Tech WinUtil..." -ForegroundColor Cyan
+    if (Confirm-Action "Proceed?") {
+        try { irm https://christitus.com/win | iex } catch { Write-Host "Error: $_" -ForegroundColor Red }
+    }
+    Pause-Script
+}
+
+function Show-WingetInstallMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  INSTALL COMMON SOFTWARE (winget)" -ForegroundColor Cyan
+        Write-Host ""
+        Write-Host "  [1] Chrome  [2] Firefox  [3] Brave" -ForegroundColor White
+        Write-Host "  [4] 7-Zip   [5] VLC      [6] Notepad++" -ForegroundColor White
+        Write-Host "  [7] VS Code [8] Git      [9] Discord  [A] Zoom" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back" -ForegroundColor Red
+        $choice = Read-Host "  Select"
+
+        $appMap = @{
+            "1"="Google.Chrome"; "2"="Mozilla.Firefox"; "3"="Brave.Brave"; "4"="7zip.7zip"
+            "5"="VideoLAN.VLC"; "6"="Notepad++.Notepad++"; "7"="Microsoft.VisualStudioCode"
+            "8"="Git.Git"; "9"="Discord.Discord"; "A"="Zoom.Zoom"; "a"="Zoom.Zoom"
+        }
+
+        if ($choice -eq "0") { return }
+        if ($appMap.ContainsKey($choice)) {
+            Write-Host "Installing $($appMap[$choice])..." -ForegroundColor Cyan
+            winget install --id $appMap[$choice] --accept-source-agreements --accept-package-agreements
+            Pause-Script
+        }
+    }
+}
+
+# ============================================================================
+# SECTION 3: DEBLOAT
+# ============================================================================
+
+function Show-DebloatMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  SECTION 3: DEBLOAT" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  [1] Remove Bloatware Apps (120+)" -ForegroundColor White
+        Write-Host "  [2] Disable Unnecessary Services" -ForegroundColor White
+        Write-Host "  [3] Apply Registry Tweaks (+ backup)" -ForegroundColor White
+        Write-Host "  [4] Apply Privacy Settings" -ForegroundColor White
+        Write-Host "  [5] Apply Windows 11 Tweaks" -ForegroundColor White
+        Write-Host "  [6] Run Disk Cleanup" -ForegroundColor White
+        Write-Host "  [7] Clean Temporary Files" -ForegroundColor White
+        Write-Host "  [8] Remove OneDrive" -ForegroundColor White
+        Write-Host "  [9] Run ALL Debloat (1-5)" -ForegroundColor Yellow
+        Write-Host ""
+        Write-Host "  Extra:" -ForegroundColor DarkCyan
+        Write-Host "  [A] OOShutUp10 (install, run, remove)" -ForegroundColor White
+        Write-Host "  [B] Clear Thumbnail Cache" -ForegroundColor White
+        Write-Host "  [C] Clear Delivery Optimization Cache" -ForegroundColor White
+        Write-Host "  [D] Disable SysMain/Superfetch (SSD recommended)" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back to Main Menu" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+        switch ($choice.ToUpper()) {
+            "1" { Remove-Bloatware }
+            "2" { Disable-UnnecessaryServices }
+            "3" { Apply-RegistryTweaks }
+            "4" { Apply-PrivacySettings }
+            "5" { Apply-AdditionalTweaks }
+            "6" { Start-Process cleanmgr.exe -ArgumentList "/d C:" -Wait; Pause-Script }
+            "7" { Clean-TempFiles }
+            "8" { Remove-OneDrive }
+            "9" { Run-AllDebloat }
+            "A" { Open-OOShutUp10 }
+            "B" { Clear-ThumbnailCache }
+            "C" { Clear-DeliveryOptCache }
+            "D" { Disable-SysMain }
+            "0" { return }
+            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Run-AllDebloat {
+    Write-Host "Running ALL debloat..." -ForegroundColor Cyan
+    if (Confirm-Action "Proceed?") {
+        Remove-Bloatware
+        Disable-UnnecessaryServices
+        Apply-RegistryTweaks
+        Apply-PrivacySettings
+        Apply-AdditionalTweaks
+        Write-Host "All debloat completed!" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Remove-Bloatware {
+    param([switch]$Conservative)
+
+    if ($Conservative) {
+        Write-Host "Removing bloatware (CONSERVATIVE - preserving user apps)..." -ForegroundColor Yellow
+    } else {
+        Write-Host "Removing bloatware (AGGRESSIVE - fresh install mode)..." -ForegroundColor Yellow
+    }
+
+    # Apps to ALWAYS remove (junk, games, third-party bundleware)
+    $alwaysRemove = @(
+        # Microsoft AI/Copilot
+        "Microsoft.Copilot", "Microsoft.549981C3F5F10", "Microsoft.Windows.Ai.Copilot.Provider",
+        # Games
+        "Microsoft.MicrosoftSolitaireCollection", "Microsoft.MinecraftUWP", "Microsoft.GamingApp",
+        "Microsoft.Xbox.TCUI", "Microsoft.XboxApp", "Microsoft.XboxGameOverlay", "Microsoft.XboxGamingOverlay",
+        "Microsoft.XboxIdentityProvider", "Microsoft.GamingServices",
+        # Bing apps
+        "Microsoft.BingNews", "Microsoft.BingWeather", "Microsoft.BingFinance", "Microsoft.BingSports",
+        "Microsoft.BingTranslator", "Microsoft.BingSearch",
+        # Other Microsoft bloat
+        "Clipchamp.Clipchamp", "Microsoft.Getstarted", "Microsoft.GetHelp", "Microsoft.WindowsFeedbackHub",
+        "Microsoft.Wallet", "Microsoft.Print3D", "Microsoft.Microsoft3DViewer", "Microsoft.MixedReality.Portal",
+        "Microsoft.Windows.DevHome", "Microsoft.PowerAutomateDesktop", "MicrosoftCorporationII.MicrosoftFamily",
+        "Microsoft.MicrosoftOfficeHub", "MicrosoftWindows.Client.WebExperience",
+        # Third-party bundleware
+        "*Disney*", "*Spotify*", "*Netflix*", "*Facebook*", "*Instagram*", "*Twitter*", "*TikTok*",
+        "*CandyCrush*", "*BubbleWitch*", "*Roblox*", "*Minecraft*", "*Plex*", "*Shazam*", "*Pandora*",
+        "*DolbyAccess*", "*iHeartRadio*", "*DrawboardPDF*", "*WinZip*", "*Duolingo*", "*Evernote*",
+        "*ExpressVPN*", "*NordVPN*", "*Adobe*Express*",
+        # OEM bloatware (always remove)
+        "*HPJumpStarts*", "*HPSupportAssistant*", "*myHP*", "*HPPCHardwareDiagnosticsWindows*",
+        "*DellCommandUpdate*", "*DellSupportAssist*", "*DellDigitalDelivery*",
+        "*LenovoCompanion*", "*LenovoSettings*", "*LenovoUtility*"
+    )
+
+    # Apps to ONLY remove on FRESH installs (user might be using these)
+    $freshOnlyRemove = @(
+        # Communication (user may have configured)
+        "MicrosoftTeams", "Microsoft.SkypeApp", "Microsoft.Messaging",
+        "Microsoft.windowscommunicationsapps", "Microsoft.OutlookForWindows", "Microsoft.People",
+        # Phone Link (user may have paired phone)
+        "Microsoft.YourPhone",
+        # Productivity (user may have data)
+        "Microsoft.Todos", "Microsoft.WindowsAlarms", "Microsoft.WindowsMaps",
+        "Microsoft.WindowsSoundRecorder", "Microsoft.Office.OneNote",
+        # Media (user may have library)
+        "Microsoft.ZuneMusic", "Microsoft.ZuneVideo",
+        # Quick Assist (IT may use this)
+        "MicrosoftCorporationII.QuickAssist"
+    )
+
+    # Build the removal list
+    $appsToRemove = $alwaysRemove
+    if (-not $Conservative) {
+        $appsToRemove += $freshOnlyRemove
+    }
+
+    Write-Host "Removing for current user..." -ForegroundColor Cyan
+    foreach ($app in $appsToRemove) {
+        Get-AppxPackage -Name $app -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "Removing provisioned packages..." -ForegroundColor Cyan
+    $allProv = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue
+    foreach ($app in $appsToRemove) {
+        $allProv | Where-Object { $_.DisplayName -like $app } | ForEach-Object {
+            Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue | Out-Null
+        }
+    }
+
+    if ($Conservative) {
+        Write-Host "Conservative bloatware removal completed." -ForegroundColor Green
+        Write-Host "  Preserved: OneDrive, Phone Link, Mail/Calendar, Todos, Alarms, Maps" -ForegroundColor Gray
+    } else {
+        Write-Host "Bloatware removal completed." -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Disable-UnnecessaryServices {
+    Write-Host "Disabling unnecessary services..." -ForegroundColor Yellow
+    Write-Log "Disable-UnnecessaryServices started"
+
+    $services = @(
+        "DiagTrack", "dmwappushservice", "XboxGipSvc", "XblAuthManager", "XblGameSave",
+        "XboxNetApiSvc", "BcastDVRUserService", "lfsvc", "SensrSvc", "SensorDataService",
+        "SensorService", "CDPSvc", "CDPUserSvc", "WpnUserService", "WpnService", "OneSyncSvc",
+        "MessagingService", "RemoteAccess", "RemoteRegistry", "Wecsvc", "WpcMonSvc", "wisvc",
+        "MapsBroker", "WalletService", "SEMgrSvc", "SmsRouter", "icssvc", "WMPNetworkSvc",
+        "RetailDemo", "diagsvc", "DialogBlockingService",
+        "WerSvc"
+    )
+
+    foreach ($svc in $services) {
+        if (Get-Service $svc -ErrorAction SilentlyContinue) {
+            Set-Service $svc -StartupType Disabled -ErrorAction SilentlyContinue
+        }
+    }
+
+    Write-Host "Services disabled." -ForegroundColor Green
+    Write-Log "Disable-UnnecessaryServices completed"
+    Pause-Script
+}
+
+function Apply-RegistryTweaks {
+    Write-Host "Applying registry tweaks..." -ForegroundColor Yellow
+    Backup-Registry
+    Write-Log "Apply-RegistryTweaks started"
+
+    # Telemetry
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" -Name "AllowTelemetry" -Type DWord -Value 0
+
+    # Cortana/Bing
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search")) { New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Force | Out-Null }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Name "CortanaEnabled" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Name "BingSearchEnabled" -Type DWord -Value 0
+
+    # Advertising
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo")) { New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Force | Out-Null }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Name "Enabled" -Type DWord -Value 0
+
+    # Activity
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -Name "EnableActivityFeed" -Type DWord -Value 0
+
+    # Content Delivery
+    $cdm = "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
+    If (!(Test-Path $cdm)) { New-Item -Path $cdm -Force | Out-Null }
+    Set-ItemProperty -Path $cdm -Name "SilentInstalledAppsEnabled" -Type DWord -Value 0
+    Set-ItemProperty -Path $cdm -Name "SystemPaneSuggestionsEnabled" -Type DWord -Value 0
+
+    # Explorer ads
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowSyncProviderNotifications" -Type DWord -Value 0
+
+    Write-Host "Registry tweaks applied." -ForegroundColor Green
+    Write-Log "Apply-RegistryTweaks completed"
+    Pause-Script
+}
+
+function Apply-PrivacySettings {
+    Write-Host "Applying privacy settings..." -ForegroundColor Yellow
+    Write-Log "Apply-PrivacySettings started"
+
+    $permissions = @("location", "webcam", "microphone", "contacts", "appointments", "phoneCall", "email", "chat", "radios", "appDiagnostics")
+    foreach ($p in $permissions) {
+        $path = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$p"
+        If (Test-Path $path) { Set-ItemProperty -Path $path -Name "Value" -Type String -Value "Deny" -ErrorAction SilentlyContinue }
+    }
+
+    Write-Host "Privacy settings applied." -ForegroundColor Green
+    Write-Log "Apply-PrivacySettings completed"
+    Pause-Script
+}
+
+function Apply-AdditionalTweaks {
+    Write-Host "Applying Windows 11 tweaks..." -ForegroundColor Yellow
+    Write-Log "Apply-AdditionalTweaks started"
+
+    # Copilot
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot" -Name "TurnOffWindowsCopilot" -Type DWord -Value 1
+
+    # Recall
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI" -Name "DisableAIDataAnalysis" -Type DWord -Value 1
+
+    # Widgets
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Dsh")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Dsh" -Force | Out-Null }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Dsh" -Name "AllowNewsAndInterests" -Type DWord -Value 0
+
+    # Taskbar
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Name "SearchboxTaskbarMode" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowTaskViewButton" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarDa" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarMn" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ShowCopilotButton" -Type DWord -Value 0
+
+    # Classic context menu
+    If (!(Test-Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32")) {
+        New-Item -Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" -Force | Out-Null
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32" -Name "(Default)" -Type String -Value ""
+
+    # Edge
+    $edge = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
+    If (!(Test-Path $edge)) { New-Item -Path $edge -Force | Out-Null }
+    Set-ItemProperty -Path $edge -Name "PersonalizationReportingEnabled" -Type DWord -Value 0
+    Set-ItemProperty -Path $edge -Name "HubsSidebarEnabled" -Type DWord -Value 0
+    Set-ItemProperty -Path $edge -Name "HideFirstRunExperience" -Type DWord -Value 1
+
+    Write-Host "Windows 11 tweaks applied." -ForegroundColor Green
+    Write-Log "Apply-AdditionalTweaks completed"
+    Pause-Script
+}
+
+function Clean-TempFiles {
+    Write-Host "Cleaning temp files..." -ForegroundColor Cyan
+    $paths = @("$env:TEMP", "$env:LOCALAPPDATA\Temp", "C:\Windows\Temp")
+    foreach ($p in $paths) {
+        if (Test-Path $p) { Remove-Item -Path "$p\*" -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue
+    Write-Host "Temp files cleaned." -ForegroundColor Green
+    Pause-Script
+}
+
+function Remove-OneDrive {
+    Write-Host "Removing OneDrive..." -ForegroundColor Cyan
+    if (Confirm-Action "Proceed?") {
+        Stop-Process -Name "OneDrive" -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        $od = "$env:SystemRoot\SysWOW64\OneDriveSetup.exe"
+        if (!(Test-Path $od)) { $od = "$env:SystemRoot\System32\OneDriveSetup.exe" }
+        if (Test-Path $od) { Start-Process $od -ArgumentList "/uninstall" -Wait }
+        If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Force | Out-Null }
+        Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Name "DisableFileSyncNGSC" -Type DWord -Value 1
+        Remove-Item -Path "$env:USERPROFILE\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "OneDrive removed." -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Open-OOShutUp10 {
+    Write-Host "Installing O&O ShutUp10++..." -ForegroundColor Cyan
+    winget install OO-Software.ShutUp10 --accept-source-agreements --accept-package-agreements --silent
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "winget install failed. Check winget is available and try manually." -ForegroundColor Red
+        Pause-Script
+        return
+    }
+    Write-Host "Launching ShutUp10. Apply your settings, then close it." -ForegroundColor Yellow
+    try {
+        Start-Process "ooshutup10" -ErrorAction Stop
+    } catch {
+        # Fallback: find exe in common install paths
+        $candidates = @(
+            "$env:ProgramFiles\OO Software\ShutUp10\ooshutup10.exe",
+            "${env:ProgramFiles(x86)}\OO Software\ShutUp10\ooshutup10.exe"
+        )
+        $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($found) { Start-Process $found } else { Write-Host "Could not auto-launch. Find 'ooshutup10.exe' in Start Menu." -ForegroundColor Yellow }
+    }
+    Write-Host ""
+    Write-Host "Press any key after closing ShutUp10 to uninstall it..." -ForegroundColor Gray
+    $null = $host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    winget uninstall OO-Software.ShutUp10 --silent 2>$null
+    Write-Host "OOShutUp10 removed." -ForegroundColor Gray
+    Write-Log "OOShutUp10 run and uninstalled"
+    Pause-Script
+}
+
+function Clear-ThumbnailCache {
+    Write-Host "Clearing thumbnail cache..." -ForegroundColor Cyan
+    # Explorer must be stopped to release the files
+    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $thumbDir = "$env:LocalAppData\Microsoft\Windows\Explorer"
+    Get-ChildItem -Path $thumbDir -Filter "thumbcache_*.db" -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    Start-Process explorer
+    Write-Host "Thumbnail cache cleared. Explorer restarted." -ForegroundColor Green
+    Write-Log "Thumbnail cache cleared"
+    Pause-Script
+}
+
+function Clear-DeliveryOptCache {
+    Write-Host "Clearing Delivery Optimization cache..." -ForegroundColor Cyan
+    try {
+        Delete-DeliveryOptimizationCache -Force -ErrorAction Stop
+        Write-Host "Delivery Optimization cache cleared." -ForegroundColor Green
+    } catch {
+        # Fallback for systems where the cmdlet is unavailable
+        Get-ChildItem -Path "C:\Windows\SoftwareDistribution\DeliveryOptimization" -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "Delivery Optimization cache cleared (manual)." -ForegroundColor Green
+    }
+    Write-Log "Delivery Optimization cache cleared"
+    Pause-Script
+}
+
+function Disable-SysMain {
+    Write-Host "Disabling SysMain (Superfetch)..." -ForegroundColor Cyan
+    Write-Host "Recommended for SSD systems. May reduce performance on HDD." -ForegroundColor Yellow
+    if (Confirm-Action "Continue?") {
+        Set-Service SysMain -StartupType Disabled -ErrorAction SilentlyContinue
+        Stop-Service SysMain -Force -ErrorAction SilentlyContinue
+        Write-Host "SysMain disabled." -ForegroundColor Green
+        Write-Log "SysMain disabled"
+    }
+    Pause-Script
+}
+
+# ============================================================================
+# SECTION 4: FINALIZE & PRESETS
+# ============================================================================
+
+function Show-FinalizeMenu {
+    while ($true) {
+        Show-Banner
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host "  SECTION 4: FINALIZE & PRESETS" -ForegroundColor Cyan
+        Write-Host "  ══════════════════════════════════════════════════════════════" -ForegroundColor DarkCyan
+        Write-Host ""
+        Write-Host "  Quick Presets:" -ForegroundColor Yellow
+        Write-Host "    [1] Desktop - Fresh Install" -ForegroundColor White
+        Write-Host "    [2] Desktop - Used Machine" -ForegroundColor White
+        Write-Host "    [3] Laptop - Fresh Install" -ForegroundColor White
+        Write-Host "    [4] Laptop - Used Machine" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  Manual Options:" -ForegroundColor Yellow
+        Write-Host "    [5] Generate System Report" -ForegroundColor White
+        Write-Host "    [6] Restart Explorer" -ForegroundColor White
+        Write-Host "    [7] Restart Computer" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  [0] Back to Main Menu" -ForegroundColor Red
+        Write-Host ""
+        Write-Host "  Select an option: " -NoNewline -ForegroundColor Green
+
+        $choice = Read-Host
+        switch ($choice) {
+            "1" { Run-Preset-DesktopFresh }
+            "2" { Run-Preset-DesktopUsed }
+            "3" { Run-Preset-LaptopFresh }
+            "4" { Run-Preset-LaptopUsed }
+            "5" { Generate-SystemReport }
+            "6" { Stop-Process -Name explorer -Force; Start-Sleep 2; Start-Process explorer; Pause-Script }
+            "7" { if (Confirm-Action "Restart now?") { Restart-Computer -Force } else { Pause-Script } }
+            "0" { return }
+            default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+        }
+    }
+}
+
+function Run-Preset-DesktopFresh {
+    Show-Banner
+    Write-Host "  PRESET: DESKTOP - FRESH INSTALL" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "  Actions:" -ForegroundColor Yellow
+    Write-Host "    - Create restore point" -ForegroundColor Gray
+    Write-Host "    - Remove bloatware (AGGRESSIVE)" -ForegroundColor Gray
+    Write-Host "    - Remove OneDrive" -ForegroundColor Gray
+    Write-Host "    - Disable services" -ForegroundColor Gray
+    Write-Host "    - Registry tweaks" -ForegroundColor Gray
+    Write-Host "    - Privacy settings" -ForegroundColor Gray
+    Write-Host "    - Windows 11 tweaks" -ForegroundColor Gray
+    Write-Host "    - Disable hibernation + High Performance power" -ForegroundColor Gray
+    Write-Host "    - UI tweaks" -ForegroundColor Gray
+    Write-Host "    - Clean temp files + Disk cleanup" -ForegroundColor Gray
+    Write-Host "    - Chocolatey software install" -ForegroundColor Gray
+    Write-Host "    - Office 2024 Basic" -ForegroundColor Gray
+    Write-Host ""
+
+    if (Confirm-Action "Proceed with Desktop Fresh preset?") {
+        Write-Host "[1/13] Restore point..." -ForegroundColor Cyan
+        Enable-ComputerRestore -Drive "C:\" -ErrorAction SilentlyContinue
+        try { Checkpoint-Computer -Description "DataTrade - Desktop Fresh" -RestorePointType "MODIFY_SETTINGS" -ErrorAction SilentlyContinue } catch { }
+
+        Write-Host "[2/13] Removing bloatware (aggressive)..." -ForegroundColor Cyan
+        Remove-Bloatware
+
+        Write-Host "[3/13] Removing OneDrive..." -ForegroundColor Cyan
+        Stop-Process -Name "OneDrive" -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        $od = "$env:SystemRoot\SysWOW64\OneDriveSetup.exe"
+        if (!(Test-Path $od)) { $od = "$env:SystemRoot\System32\OneDriveSetup.exe" }
+        if (Test-Path $od) { Start-Process $od -ArgumentList "/uninstall" -Wait }
+        If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Force | Out-Null }
+        Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Name "DisableFileSyncNGSC" -Type DWord -Value 1
+        Remove-Item -Path "$env:USERPROFILE\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[4/13] Disabling services..." -ForegroundColor Cyan
+        Disable-UnnecessaryServices
+
+        Write-Host "[5/13] Registry tweaks..." -ForegroundColor Cyan
+        Apply-RegistryTweaks
+
+        Write-Host "[6/13] Privacy settings..." -ForegroundColor Cyan
+        Apply-PrivacySettings
+
+        Write-Host "[7/13] Windows 11 tweaks..." -ForegroundColor Cyan
+        Apply-AdditionalTweaks
+
+        Write-Host "[8/13] Desktop power settings..." -ForegroundColor Cyan
+        powercfg /hibernate off
+        powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+
+        Write-Host "[9/13] UI tweaks..." -ForegroundColor Cyan
+        Apply-UITweaks
+
+        Write-Host "[10/13] Clean temp files..." -ForegroundColor Cyan
+        $tempPaths = @("$env:TEMP", "$env:LOCALAPPDATA\Temp", "C:\Windows\Temp")
+        foreach ($p in $tempPaths) { if (Test-Path $p) { Remove-Item -Path "$p\*" -Recurse -Force -ErrorAction SilentlyContinue } }
+        Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[11/13] Disk cleanup..." -ForegroundColor Cyan
+        Start-Process cleanmgr.exe -ArgumentList "/d C:" -Wait
+
+        Write-Host "[12/13] Chocolatey install..." -ForegroundColor Cyan
+        $choco = Join-Path $PSScriptRoot "install-software-chocolatey.ps1"
+        if (Test-Path $choco) { & $choco }
+
+        Write-Host "[13/13] Office 2024 Basic..." -ForegroundColor Cyan
+        $office = Join-Path $PSScriptRoot ".office-2024\install-ms-office-z-basic.ps1"
+        if (Test-Path $office) { & $office }
+
+        Write-Host ""
+        Write-Host "  DESKTOP FRESH PRESET COMPLETED!" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Run-Preset-DesktopUsed {
+    Show-Banner
+    Write-Host "  PRESET: DESKTOP - USED MACHINE" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "  Actions:" -ForegroundColor Yellow
+    Write-Host "    - Create restore point" -ForegroundColor Gray
+    Write-Host "    - Remove bloatware (CONSERVATIVE - keeps OneDrive, Phone Link, etc.)" -ForegroundColor Gray
+    Write-Host "    - Disable services" -ForegroundColor Gray
+    Write-Host "    - Registry tweaks" -ForegroundColor Gray
+    Write-Host "    - Privacy settings" -ForegroundColor Gray
+    Write-Host "    - Windows 11 tweaks" -ForegroundColor Gray
+    Write-Host "    - Disable hibernation + High Performance power" -ForegroundColor Gray
+    Write-Host "    - UI tweaks" -ForegroundColor Gray
+    Write-Host "    - Clean temp files + Disk cleanup" -ForegroundColor Gray
+    Write-Host ""
+
+    if (Confirm-Action "Proceed with Desktop Used preset?") {
+        Write-Host "[1/10] Restore point..." -ForegroundColor Cyan
+        Enable-ComputerRestore -Drive "C:\" -ErrorAction SilentlyContinue
+        try { Checkpoint-Computer -Description "DataTrade - Desktop Used" -RestorePointType "MODIFY_SETTINGS" -ErrorAction SilentlyContinue } catch { }
+
+        Write-Host "[2/10] Removing bloatware (conservative)..." -ForegroundColor Cyan
+        Remove-Bloatware -Conservative
+
+        Write-Host "[3/10] Disabling services..." -ForegroundColor Cyan
+        Disable-UnnecessaryServices
+
+        Write-Host "[4/10] Registry tweaks..." -ForegroundColor Cyan
+        Apply-RegistryTweaks
+
+        Write-Host "[5/10] Privacy settings..." -ForegroundColor Cyan
+        Apply-PrivacySettings
+
+        Write-Host "[6/10] Windows 11 tweaks..." -ForegroundColor Cyan
+        Apply-AdditionalTweaks
+
+        Write-Host "[7/10] Desktop power settings..." -ForegroundColor Cyan
+        powercfg /hibernate off
+        powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+
+        Write-Host "[8/10] UI tweaks..." -ForegroundColor Cyan
+        Apply-UITweaks
+
+        Write-Host "[9/10] Clean temp files..." -ForegroundColor Cyan
+        $tempPaths = @("$env:TEMP", "$env:LOCALAPPDATA\Temp", "C:\Windows\Temp")
+        foreach ($p in $tempPaths) { if (Test-Path $p) { Remove-Item -Path "$p\*" -Recurse -Force -ErrorAction SilentlyContinue } }
+        Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[10/10] Disk cleanup..." -ForegroundColor Cyan
+        Start-Process cleanmgr.exe -ArgumentList "/d C:" -Wait
+
+        Write-Host ""
+        Write-Host "  DESKTOP USED PRESET COMPLETED!" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Run-Preset-LaptopFresh {
+    Show-Banner
+    Write-Host "  PRESET: LAPTOP - FRESH INSTALL" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "  Actions:" -ForegroundColor Yellow
+    Write-Host "    - Create restore point" -ForegroundColor Gray
+    Write-Host "    - Remove bloatware (AGGRESSIVE)" -ForegroundColor Gray
+    Write-Host "    - Remove OneDrive" -ForegroundColor Gray
+    Write-Host "    - Disable services" -ForegroundColor Gray
+    Write-Host "    - Registry tweaks" -ForegroundColor Gray
+    Write-Host "    - Privacy settings" -ForegroundColor Gray
+    Write-Host "    - Windows 11 tweaks" -ForegroundColor Gray
+    Write-Host "    - Enable hibernation + Balanced power" -ForegroundColor Gray
+    Write-Host "    - UI tweaks" -ForegroundColor Gray
+    Write-Host "    - Clean temp files + Disk cleanup" -ForegroundColor Gray
+    Write-Host "    - Chocolatey software install" -ForegroundColor Gray
+    Write-Host "    - Office 2024 Basic" -ForegroundColor Gray
+    Write-Host ""
+
+    if (Confirm-Action "Proceed with Laptop Fresh preset?") {
+        Write-Host "[1/13] Restore point..." -ForegroundColor Cyan
+        Enable-ComputerRestore -Drive "C:\" -ErrorAction SilentlyContinue
+        try { Checkpoint-Computer -Description "DataTrade - Laptop Fresh" -RestorePointType "MODIFY_SETTINGS" -ErrorAction SilentlyContinue } catch { }
+
+        Write-Host "[2/13] Removing bloatware (aggressive)..." -ForegroundColor Cyan
+        Remove-Bloatware
+
+        Write-Host "[3/13] Removing OneDrive..." -ForegroundColor Cyan
+        Stop-Process -Name "OneDrive" -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+        $od = "$env:SystemRoot\SysWOW64\OneDriveSetup.exe"
+        if (!(Test-Path $od)) { $od = "$env:SystemRoot\System32\OneDriveSetup.exe" }
+        if (Test-Path $od) { Start-Process $od -ArgumentList "/uninstall" -Wait }
+        If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive")) { New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Force | Out-Null }
+        Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Name "DisableFileSyncNGSC" -Type DWord -Value 1
+        Remove-Item -Path "$env:USERPROFILE\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[4/13] Disabling services..." -ForegroundColor Cyan
+        Disable-UnnecessaryServices
+
+        Write-Host "[5/13] Registry tweaks..." -ForegroundColor Cyan
+        Apply-RegistryTweaks
+
+        Write-Host "[6/13] Privacy settings..." -ForegroundColor Cyan
+        Apply-PrivacySettings
+
+        Write-Host "[7/13] Windows 11 tweaks..." -ForegroundColor Cyan
+        Apply-AdditionalTweaks
+
+        Write-Host "[8/13] Laptop power settings..." -ForegroundColor Cyan
+        powercfg /hibernate on
+        powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
+
+        Write-Host "[9/13] UI tweaks..." -ForegroundColor Cyan
+        Apply-UITweaks
+
+        Write-Host "[10/13] Clean temp files..." -ForegroundColor Cyan
+        $tempPaths = @("$env:TEMP", "$env:LOCALAPPDATA\Temp", "C:\Windows\Temp")
+        foreach ($p in $tempPaths) { if (Test-Path $p) { Remove-Item -Path "$p\*" -Recurse -Force -ErrorAction SilentlyContinue } }
+        Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[11/13] Disk cleanup..." -ForegroundColor Cyan
+        Start-Process cleanmgr.exe -ArgumentList "/d C:" -Wait
+
+        Write-Host "[12/13] Chocolatey install..." -ForegroundColor Cyan
+        $choco = Join-Path $PSScriptRoot "install-software-chocolatey.ps1"
+        if (Test-Path $choco) { & $choco }
+
+        Write-Host "[13/13] Office 2024 Basic..." -ForegroundColor Cyan
+        $office = Join-Path $PSScriptRoot ".office-2024\install-ms-office-z-basic.ps1"
+        if (Test-Path $office) { & $office }
+
+        Write-Host ""
+        Write-Host "  LAPTOP FRESH PRESET COMPLETED!" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Run-Preset-LaptopUsed {
+    Show-Banner
+    Write-Host "  PRESET: LAPTOP - USED MACHINE" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "  Actions:" -ForegroundColor Yellow
+    Write-Host "    - Create restore point" -ForegroundColor Gray
+    Write-Host "    - Remove bloatware (CONSERVATIVE - keeps OneDrive, Phone Link, etc.)" -ForegroundColor Gray
+    Write-Host "    - Disable services" -ForegroundColor Gray
+    Write-Host "    - Registry tweaks" -ForegroundColor Gray
+    Write-Host "    - Privacy settings" -ForegroundColor Gray
+    Write-Host "    - Windows 11 tweaks" -ForegroundColor Gray
+    Write-Host "    - Enable hibernation + Balanced power" -ForegroundColor Gray
+    Write-Host "    - UI tweaks" -ForegroundColor Gray
+    Write-Host "    - Clean temp files + Disk cleanup" -ForegroundColor Gray
+    Write-Host ""
+
+    if (Confirm-Action "Proceed with Laptop Used preset?") {
+        Write-Host "[1/10] Restore point..." -ForegroundColor Cyan
+        Enable-ComputerRestore -Drive "C:\" -ErrorAction SilentlyContinue
+        try { Checkpoint-Computer -Description "DataTrade - Laptop Used" -RestorePointType "MODIFY_SETTINGS" -ErrorAction SilentlyContinue } catch { }
+
+        Write-Host "[2/10] Removing bloatware (conservative)..." -ForegroundColor Cyan
+        Remove-Bloatware -Conservative
+
+        Write-Host "[3/10] Disabling services..." -ForegroundColor Cyan
+        Disable-UnnecessaryServices
+
+        Write-Host "[4/10] Registry tweaks..." -ForegroundColor Cyan
+        Apply-RegistryTweaks
+
+        Write-Host "[5/10] Privacy settings..." -ForegroundColor Cyan
+        Apply-PrivacySettings
+
+        Write-Host "[6/10] Windows 11 tweaks..." -ForegroundColor Cyan
+        Apply-AdditionalTweaks
+
+        Write-Host "[7/10] Laptop power settings..." -ForegroundColor Cyan
+        powercfg /hibernate on
+        powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
+
+        Write-Host "[8/10] UI tweaks..." -ForegroundColor Cyan
+        Apply-UITweaks
+
+        Write-Host "[9/10] Clean temp files..." -ForegroundColor Cyan
+        $tempPaths = @("$env:TEMP", "$env:LOCALAPPDATA\Temp", "C:\Windows\Temp")
+        foreach ($p in $tempPaths) { if (Test-Path $p) { Remove-Item -Path "$p\*" -Recurse -Force -ErrorAction SilentlyContinue } }
+        Remove-Item -Path "C:\Windows\Prefetch\*" -Force -ErrorAction SilentlyContinue
+
+        Write-Host "[10/10] Disk cleanup..." -ForegroundColor Cyan
+        Start-Process cleanmgr.exe -ArgumentList "/d C:" -Wait
+
+        Write-Host ""
+        Write-Host "  LAPTOP USED PRESET COMPLETED!" -ForegroundColor Green
+    }
+    Pause-Script
+}
+
+function Generate-SystemReport {
+    Write-Host "Generating system report..." -ForegroundColor Cyan
+    $reportPath = Join-Path $PSScriptRoot "system-report-$(Get-Date -Format 'yyyy-MM-dd-HHmm').txt"
+
+    $report = @"
+================================================================================
+DATATRADE MACHINE PREP - SYSTEM REPORT
+================================================================================
+Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+
+Computer: $env:COMPUTERNAME
+User: $env:USERNAME
+OS: $((Get-CimInstance Win32_OperatingSystem).Caption)
+CPU: $((Get-CimInstance Win32_Processor).Name)
+RAM: $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 2)) GB
+Disk Free: $([math]::Round((Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'").FreeSpace / 1GB, 2)) GB
+================================================================================
+"@
+
+    $report | Out-File -FilePath $reportPath -Encoding UTF8
+    Write-Host "Report saved: $reportPath" -ForegroundColor Green
+    Start-Process notepad.exe -ArgumentList $reportPath
+    Pause-Script
+}
+
+# ============================================================================
+# MAIN EXECUTION
+# ============================================================================
+
+while ($true) {
+    Show-MainMenu
+    $mainChoice = Read-Host
+
+    switch ($mainChoice) {
+        "1" { Show-SystemMenu }
+        "2" { Show-SoftwareMenu }
+        "3" { Show-DebloatMenu }
+        "4" { Show-FinalizeMenu }
+        "0" { Write-Host "Goodbye!" -ForegroundColor Cyan; exit 0 }
+        default { Write-Host "Invalid option." -ForegroundColor Red; Pause-Script }
+    }
+}

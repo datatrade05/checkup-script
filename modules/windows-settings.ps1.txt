@@ -1,0 +1,194 @@
+# Windows Settings Configuration Script
+# Comprehensive script to configure Windows settings for privacy, performance, and usability
+
+param(
+    [switch]$DNSSettings,
+    [switch]$PrivacySettings,
+    [switch]$PerformanceSettings,
+    [switch]$SecuritySettings,
+    [switch]$UISettings,
+    [switch]$All
+)
+
+# Function to configure DNS settings
+function Set-DNSSettings {
+    Write-Host "Configuring DNS settings..." -ForegroundColor Yellow
+    
+    # Get active network adapters
+    $adapters = Get-NetAdapter | Where-Object {$_.Status -eq "Up" -and $_.InterfaceDescription -notlike "Loopback*"}
+    
+    foreach ($adapter in $adapters) {
+        Write-Host "Configuring DNS for adapter: $($adapter.Name)" -ForegroundColor Cyan
+        
+        # Set DNS to Cloudflare (1.1.1.1, 1.0.0.1) - known for privacy
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.InterfaceIndex -ServerAddresses "1.1.1.1","1.0.0.1"
+    }
+    
+    Write-Host "DNS settings configured to Cloudflare (1.1.1.1, 1.0.0.1)" -ForegroundColor Green
+}
+
+# Function to apply privacy settings
+function Apply-PrivacySettings {
+    Write-Host "Applying privacy settings..." -ForegroundColor Yellow
+    
+    # Disable Windows Error Reporting
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" -Name "Disabled" -Value 1
+    
+    # Disable Customer Experience Improvement Program
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\SQMClient\Windows" -Name "CEIPEnable" -Value 0
+    
+    # Disable Advertising ID
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo")) {
+        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" -Name "Enabled" -Type DWord -Value 0
+    
+    # Disable biometric features
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Biometrics")) {
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Biometrics" -Force
+    }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Biometrics" -Name "Enabled" -Type DWord -Value 0
+    
+    # Disable password reveal button
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows\CurrentVersion\Authentication\LogonUI\Advanced")) {
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows\CurrentVersion\Authentication\LogonUI\Advanced" -Force
+    }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows\CurrentVersion\Authentication\LogonUI\Advanced" -Name "ShowPassword" -Type DWord -Value 0
+    
+    # Disable location tracking
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" -Name "Value" -Type String -Value "Deny"
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\Overrides\{BFA794E4-F964-4FDB-90F6-51056BFE4B44}" -Name "SensorPermissionState" -Type DWord -Value 0
+    Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\lfsvc\Service\Configuration" -Name "Status" -Type DWord -Value 0
+    
+    # Disable camera access
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam" -Name "Value" -Type String -Value "Deny"
+    
+    # Disable microphone access
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" -Name "Value" -Type String -Value "Deny"
+    
+    Write-Host "Privacy settings applied." -ForegroundColor Green
+}
+
+# Function to apply performance settings
+function Apply-PerformanceSettings {
+    Write-Host "Applying performance settings..." -ForegroundColor Yellow
+    
+    # Adjust visual effects for best performance
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" -Name "VisualFXSetting" -Value 2
+    
+    # Disable transparency effects
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" -Name "EnableTransparency" -Value 0
+    
+    # Disable animations
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "AnimateWindows" -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ListviewAlphaSelect" -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "ListviewShadow" -Value 0
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarAnimations" -Value 0
+    
+    # Disable Windows Tips
+    If (!(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager")) {
+        New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" -Force
+    }
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" -Name "SoftLandingEnabled" -Value 0
+    
+    # Disable automatic maintenance
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance" -Name "MaintenanceDisabled" -Value 1
+    
+    # Increase virtual memory
+    Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" -Name "PagingFiles" -Value "C:\pagefile.sys 0 0"
+    
+    Write-Host "Performance settings applied." -ForegroundColor Green
+}
+
+# Function to apply security settings
+function Apply-SecuritySettings {
+    Write-Host "Applying security settings..." -ForegroundColor Yellow
+    
+    # Enable Windows Defender real-time protection
+    Set-MpPreference -DisableRealtimeMonitoring $false
+    
+    # Enable cloud-based protection
+    Set-MpPreference -MAPSReporting Advanced
+    Set-MpPreference -SubmitSamplesConsent Always
+    
+    # Enable tamper protection
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows Defender\Features" -Name "TamperProtection" -Value 5
+    
+    # Disable SMBv1 protocol
+    Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -Remove -NoRestart
+    
+    # Enable firewall
+    Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+    
+    # Disable PowerShell v2
+    Disable-WindowsOptionalFeature -Online -FeatureName MicrosoftWindowsPowerShellV2Root -NoRestart
+    
+    # Enable UAC (User Account Control)
+    Set-ItemProperty -Path "HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System" -Name "EnableLUA" -Value 1
+    Set-ItemProperty -Path "HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System" -Name "ConsentPromptBehaviorAdmin" -Value 5
+    
+    Write-Host "Security settings applied." -ForegroundColor Green
+}
+
+# Function to apply UI settings
+function Apply-UISettings {
+    Write-Host "Applying UI settings..." -ForegroundColor Yellow
+    
+    # Hide recently added apps in Start menu
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Start_TrackProgs" -Value 0
+    
+    # Hide most used apps in Start menu
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Start_TrackDocs" -Value 0
+    
+    # Set default Explorer view to This PC
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "LaunchTo" -Value 1
+    
+    # Show hidden files
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "Hidden" -Value 1
+    
+    # Show file extensions
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "HideFileExt" -Value 0
+    
+    # Show ribbon in File Explorer by default
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" -Name "MinimizedStateTabletModeOff" -Value 0
+    
+    # Disable lock screen
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization")) {
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" -Force
+    }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" -Name "NoLockScreen" -Value 1
+    
+    # Disable lock screen camera
+    If (!(Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization")) {
+        New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" -Force
+    }
+    Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization" -Name "NoLockScreenCamera" -Value 1
+    
+    Write-Host "UI settings applied." -ForegroundColor Green
+}
+
+# Main execution based on parameters
+if ($All -or $DNSSettings) {
+    Set-DNSSettings
+}
+
+if ($All -or $PrivacySettings) {
+    Apply-PrivacySettings
+}
+
+if ($All -or $PerformanceSettings) {
+    Apply-PerformanceSettings
+}
+
+if ($All -or $SecuritySettings) {
+    Apply-SecuritySettings
+}
+
+if ($All -or $UISettings) {
+    Apply-UISettings
+}
+
+Write-Host ""
+Write-Host "Windows settings configuration completed!" -ForegroundColor Green
+Write-Host "Press any key to continue..."
+$host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
